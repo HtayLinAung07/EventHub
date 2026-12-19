@@ -44,4 +44,8 @@ python manage.py createsuperuser
 python manage.py check
 ```
 
+## Run in VS Code
+
+Open this project folder in VS Code and run **Terminal → Run Task → Run EventHub**. The task uses `.venv/Scripts/python.exe` directly, applies migrations, seeds sample data, and starts the API at `http://127.0.0.1:8000/`. The Python and Python Debugger extensions are recommended for interpreter selection and debugging.
+
 The Postman collection is at `EventHub_API_Tests.postman_collection.json`.
