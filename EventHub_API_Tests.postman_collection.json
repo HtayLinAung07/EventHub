@@ -1,0 +1,150 @@
+{
+  "info": {
+    "_postman_id": "8a33b16b-c9fa-4d42-9e30-38baaf1faea7",
+    "name": "EventHub API Tests",
+    "description": "CRUD, auth, validation, filtering, and status-code checks for the EventHub Django REST API.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000/api" },
+    { "key": "token", "value": "" },
+    { "key": "testEmail", "value": "" },
+    { "key": "categoryId", "value": "1" },
+    { "key": "eventId", "value": "" },
+    { "key": "registrationId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Setup and authentication",
+      "item": [
+        {
+          "name": "Find web-dev category",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/categories/" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('categories return 200', () => pm.response.to.have.status(200));",
+            "const payload = pm.response.json();",
+            "const rows = payload.results || payload;",
+            "const category = rows.find((row) => row.slug === 'web-dev');",
+            "pm.test('web-dev seed category exists', () => pm.expect(category).to.exist);",
+            "if (category) pm.collectionVariables.set('categoryId', category.id);"
+          ]}}]
+        },
+        {
+          "name": "Register a fresh email account",
+          "event": [{ "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+            "pm.collectionVariables.set('testEmail', 'eventhub.test.' + Date.now() + '@example.com');"
+          ]}}, { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('registration returns 201 Created', () => pm.response.to.have.status(201));",
+            "const body = pm.response.json();",
+            "pm.test('account uses email login and receives a token', () => { pm.expect(body.email).to.eql(pm.collectionVariables.get('testEmail')); pm.expect(body.token).to.be.a('string').and.not.empty; });",
+            "pm.collectionVariables.set('token', body.token);"
+          ]}}],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"full_name\": \"Postman Test User\",\n  \"password\": \"EventHubTest2026!\"\n}" }, "url": "{{baseUrl}}/auth/register/" }
+        },
+        {
+          "name": "Obtain token by email and password",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('login returns 200 OK', () => pm.response.to.have.status(200));",
+            "pm.collectionVariables.set('token', pm.response.json().token);"
+          ]}}],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"EventHubTest2026!\"\n}" }, "url": "{{baseUrl}}/auth/token/" }
+        }
+      ]
+    },
+    {
+      "name": "2. Event CRUD and query filters",
+      "item": [
+        {
+          "name": "List active events",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('event list returns 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('event responses include related data', () => { const body = pm.response.json(); const rows = body.results || body; if (rows.length) { pm.expect(rows[0]).to.have.property('category_details'); pm.expect(rows[0]).to.have.property('organizer'); pm.expect(rows[0]).to.have.property('attendees'); } });"
+          ]}}],
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/events/" }
+        },
+        {
+          "name": "Query price below $50 OR web-dev category",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('business filter returns 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('each result matches one side of the OR', () => { pm.response.json().forEach((event) => { pm.expect(Number(event.price) < 50 || event.category_details.slug === 'web-dev').to.be.true; }); });"
+          ]}}],
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/events/low-cost-or-web-dev/" }
+        },
+        {
+          "name": "Query over-capacity events",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('over-capacity query returns 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('results exceed capacity', () => pm.response.json().forEach((event) => pm.expect(event.registered_attendee_count).to.be.above(event.max_capacity)));"
+          ]}}],
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/events/over-capacity/" }
+        },
+        {
+          "name": "Create event (201)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('event creation returns 201 Created', () => pm.response.to.have.status(201));",
+            "pm.collectionVariables.set('eventId', pm.response.json().id);"
+          ]}}],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Token {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"EventHub API Test Event\",\n  \"description\": \"Created by the Postman CRUD collection.\",\n  \"category\": {{categoryId}},\n  \"location\": \"Bangkok\",\n  \"starts_at\": \"2027-06-10T09:00:00+07:00\",\n  \"ends_at\": \"2027-06-10T12:00:00+07:00\",\n  \"price\": \"75.00\",\n  \"max_capacity\": 4,\n  \"is_active\": true\n}" }, "url": "{{baseUrl}}/events/" }
+        },
+        {
+          "name": "Retrieve event (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('event retrieval returns 200 OK', () => pm.response.to.have.status(200));"]}}],
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/events/{{eventId}}/" }
+        },
+        {
+          "name": "Update event (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('event update returns 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('updated title is returned', () => pm.expect(pm.response.json().title).to.eql('EventHub API Test Event Updated'));"
+          ]}}],
+          "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Token {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"EventHub API Test Event Updated\",\n  \"description\": \"Updated by the Postman CRUD collection.\",\n  \"category\": {{categoryId}},\n  \"location\": \"Bangkok\",\n  \"starts_at\": \"2027-06-10T09:00:00+07:00\",\n  \"ends_at\": \"2027-06-10T13:00:00+07:00\",\n  \"price\": \"76.00\",\n  \"max_capacity\": 5,\n  \"is_active\": true\n}" }, "url": "{{baseUrl}}/events/{{eventId}}/" }
+        },
+        {
+          "name": "Reject negative price (400)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('invalid price returns 400 Bad Request', () => pm.response.to.have.status(400));"]}}],
+          "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Token {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"price\": \"-1.00\"\n}" }, "url": "{{baseUrl}}/events/{{eventId}}/" }
+        },
+        {
+          "name": "Return not found (404)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('unknown event returns 404 Not Found', () => pm.response.to.have.status(404));"]}}],
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/events/99999999/" }
+        },
+        {
+          "name": "Delete event (204)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('event deletion returns 204 No Content', () => pm.response.to.have.status(204));"]}}],
+          "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Token {{token}}" }], "url": "{{baseUrl}}/events/{{eventId}}/" }
+        }
+      ]
+    },
+    {
+      "name": "3. Registration CRUD",
+      "item": [
+        {
+          "name": "Create event for attendee registration",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('registration event setup returns 201', () => pm.response.to.have.status(201)); pm.collectionVariables.set('registrationEventId', pm.response.json().id);"]}}],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Token {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Registration CRUD Test Event\",\n  \"description\": \"Temporary event for registration checks.\",\n  \"category\": {{categoryId}},\n  \"location\": \"Bangkok\",\n  \"starts_at\": \"2027-06-11T09:00:00+07:00\",\n  \"ends_at\": \"2027-06-11T12:00:00+07:00\",\n  \"price\": \"10.00\",\n  \"max_capacity\": 4,\n  \"is_active\": true\n}" }, "url": "{{baseUrl}}/events/" }
+        },
+        {
+          "name": "Create registration (201)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('registration creation returns 201 Created', () => pm.response.to.have.status(201)); pm.collectionVariables.set('registrationId', pm.response.json().id);"]}}],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Token {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"event\": {{registrationEventId}}\n}" }, "url": "{{baseUrl}}/registrations/" }
+        },
+        {
+          "name": "Retrieve registration (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('registration retrieval returns 200 OK', () => pm.response.to.have.status(200));"]}}],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Token {{token}}" }], "url": "{{baseUrl}}/registrations/{{registrationId}}/" }
+        },
+        {
+          "name": "Delete registration (204)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('registration deletion returns 204 No Content', () => pm.response.to.have.status(204));"]}}],
+          "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Token {{token}}" }], "url": "{{baseUrl}}/registrations/{{registrationId}}/" }
+        },
+        {
+          "name": "Clean up temporary registration event",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('event cleanup returns 204 No Content', () => pm.response.to.have.status(204));"]}}],
+          "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Token {{token}}" }], "url": "{{baseUrl}}/events/{{registrationEventId}}/" }
+        }
+      ]
+    }
+  ]
+}

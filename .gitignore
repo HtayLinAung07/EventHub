@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.sqlite3
+.venv/
+venv/
+.env
+.idea/
+.vscode/
+staticfiles/
+media/
+*.log
+*.pdf
+.report_assets/
+postman_run_results*.json
