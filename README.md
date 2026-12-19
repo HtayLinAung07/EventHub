@@ -1,4 +1,6 @@
-# EventHub API
+# EventHub
+
+Midterm practical: Django REST Framework backend for the EventHub conference platform.
 
 A Django REST Framework backend for a conference and event platform. It uses email-based accounts, token authentication, relational event data, filtered event queries, and optimized related-object loading.
 
